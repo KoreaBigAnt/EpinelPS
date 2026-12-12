@@ -13,11 +13,19 @@ public class LevelInfiniteControlller : Controller
 
     [HttpPost]
     [Route("conf/get_conf")]
-    public string GetConfig(string sig)
+    public IActionResult GetConfig([FromQuery] string? sig, [FromQuery] string? seq)
     {
-        return "{\"conf_version\":\"102\",\"msg\":\"\",\"ret\":1,\"seq\":\"" + sig + "\"}";
+        // The local SDK uses its bundled defaults. No remote configuration overrides.
+        return Json(new
+        {
+            conf_version = "102",
+            ret = 0,
+            msg = "success",
+            seq = seq ?? sig ?? string.Empty,
+            conf = Array.Empty<object>(),
+            update_time = 0
+        });
     }
-
 
     [HttpPost]
     [Route("auth/login")]
@@ -25,7 +33,6 @@ public class LevelInfiniteControlller : Controller
     {
         var loginInfo = NetUtils.GetUser(req.channel_info.account_token, HttpContext);
         SdkUser? user;
-        Console.WriteLine("authtoken: "+req.channel_info.account_token);
         if ((user = loginInfo.Item1) == null) return BadAuthToken;
 
         // todo: they use another token here, but we will reuse the same one.
