@@ -1,4 +1,4 @@
-﻿using EpinelPS.Database;
+using EpinelPS.Database;
 using EpinelPS.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Paseto;
@@ -111,6 +111,7 @@ public class AccountController(GameContext DbContext) : ControllerBase
         });
         dbContext.SaveChanges();
 
+        JsonDb.Save();
         AccessToken tok = CreateLauncherTokenForUser(uid);
 
         return "{\"expire\":" + tok.ExpirationTime + ",\"is_login\":false,\"msg\":\"Success\",\"register_time\":" + registerTime + ",\"ret\":0,\"seq\":\"" + seq + "\",\"token\":\"" + tok.Token + "\",\"uid\":\"" + uid + "\"}";
