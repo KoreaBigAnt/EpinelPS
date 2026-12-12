@@ -273,6 +273,9 @@ public class ResetableData
 {
     public int WipeoutCount { get; set; } = 0;
     public bool ClearedSimulationRoom { get; set; } = false;
+    public Dictionary<string, long> InterceptionDamage { get; set; } = [];
+    public int AnomalousAttempts { get; set; }
+    public int? ActiveAnomalousBoss { get; set; }
     public int InterceptionTickets { get; set; } = 3;
     public List<int> CompletedDailyMissions { get; set; } = [];
     public int DailyMissionPoints { get; set; }
@@ -286,6 +289,8 @@ public class ResetableData
 public class WeeklyResetableData
 {
     public List<int> CompletedWeeklyMissions { get; set; } = [];
+    public Dictionary<int, long> AnomalousDamage { get; set; } = [];
+    public int LastAnomalousOrder { get; set; }
     public int WeeklyMissionPoints { get; set; }
 }
 public class OutpostBuffs

@@ -12,43 +12,18 @@ public class SynchroLevelUp : LobbyMessage
         User user = GetUser();
 
         ResSynchroLevelUp response = new();
-        Dictionary<int, CharacterLevelRecord> data = GameData.Instance.GetCharacterLevelUpData();
-
-
-        int requiredCredit = 0;
-        int requiredBattleData = 0;
-        int requiredCoreDust = 0;
-        if (!data.TryGetValue(user.SynchroDeviceLevel + 1, out var levelUpData)) return;
-        requiredCredit += levelUpData.Gold;
-        requiredBattleData += levelUpData.CharacterExp;
-        requiredCoreDust += levelUpData.CharacterExp2;
-
-        if (user.CanSubtractCurrency(CurrencyType.Gold, requiredCredit) &&
-            user.CanSubtractCurrency(CurrencyType.CharacterExp, requiredBattleData) &&
-            user.CanSubtractCurrency(CurrencyType.CharacterExp2, requiredCoreDust))
+        lock (user)
         {
-            user.SubtractCurrency(CurrencyType.Gold, requiredCredit);
-            user.SubtractCurrency(CurrencyType.CharacterExp, requiredBattleData);
-            user.SubtractCurrency(CurrencyType.CharacterExp2, requiredCoreDust);
-            user.SynchroDeviceLevel++;
+            int gained = user.RaiseSynchro(user.SynchroDeviceLevel + 1);
+            if (gained > 0)
+            {
+                user.AddTrigger(Trigger.CharacterLevelUpCount, gained);
+                JsonDb.Save();
+            }
+            response.SynchroLv = user.GetSynchroLevel();
+            foreach (var currency in user.Currency)
+                response.Currencies.Add(new NetUserCurrencyData { Type = (int)currency.Key, Value = currency.Value });
         }
-        else
-        {
-            // TOOD: log this
-            Console.WriteLine("ERROR: Not enough currency for upgrade");
-            return;
-        }
-
-
-        foreach (KeyValuePair<CurrencyType, long> currency in user.Currency)
-        {
-            response.Currencies.Add(new NetUserCurrencyData() { Type = (int)currency.Key, Value = currency.Value });
-        }
-        response.SynchroLv = user.SynchroDeviceLevel;
-
-        user.AddTrigger(Trigger.CharacterLevelUpCount, 1);
-
-        JsonDb.Save();
         await WriteDataAsync(response);
     }
 }

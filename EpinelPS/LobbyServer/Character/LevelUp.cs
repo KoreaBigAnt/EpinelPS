@@ -16,7 +16,7 @@ public class LevelUp : LobbyMessage
 
         foreach (CharacterModel item in user.Characters.ToArray())
         {
-            if (item.Csn == req.Csn)
+            if (item.Csn == req.Csn && !user.GetSynchro(item.Csn) && req.Lv > item.Level && req.Lv <= 200)
             {
                 int requiredCredit = 0;
                 int requiredBattleData = 0;
@@ -55,7 +55,7 @@ public class LevelUp : LobbyMessage
                     Grade = item.Grade,
                     Tid = item.Tid
                 };
-                List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
+                List<CharacterModel> highestLevelCharacters = user.SynchroStandards();
 
                 response.SynchroLv = user.GetSynchroLevel();
 
@@ -73,7 +73,7 @@ public class LevelUp : LobbyMessage
             }
         }
 
-        user.AddTrigger(Trigger.CharacterLevelUpCount, 1);
+        if (response.Character != null) user.AddTrigger(Trigger.CharacterLevelUpCount, 1);
         JsonDb.Save();
 
         await WriteDataAsync(response);

@@ -13,26 +13,20 @@ public class ObtainEpReward : LobbyMessage
         ResObtainAttractiveReward response = new();
         User user = GetUser();
 
-        // look up ID from name code and level
-        KeyValuePair<int, AttractiveLevelRewardRecord> levelUpRecord = GameData.Instance.AttractiveLevelReward.Where(x => x.Value.AttractiveLevel == req.Lv && x.Value.NameCode == req.NameCode).FirstOrDefault();
-
-        foreach (NetUserAttractiveData item in user.BondInfo)
+        var level = GameData.Instance.AttractiveLevelReward.Values
+            .FirstOrDefault(x => x.AttractiveLevel == req.Lv && x.NameCode == req.NameCode);
+        lock (user)
         {
-            if (item.NameCode == req.NameCode)
+            var bond = user.BondInfo.FirstOrDefault(x => x.NameCode == req.NameCode);
+            if (bond != null && level != null && bond.Lv >= req.Lv &&
+                !bond.ObtainedRewardLevels.Contains(level.Id) &&
+                GameData.Instance.GetRewardTableEntry(level.RewardId) is { } reward)
             {
-                if (!item.ObtainedRewardLevels.Contains(levelUpRecord.Value.Id))
-                {
-                    item.ObtainedRewardLevels.Add(levelUpRecord.Value.Id);
-
-                    RewardRecord reward = GameData.Instance.GetRewardTableEntry(levelUpRecord.Value.RewardId) ?? throw new Exception("failed to get reward");
-                    response.Reward = RewardUtils.RegisterRewardsForUser(user, reward);
-
-                    JsonDb.Save();
-                }
-                break;
+                response.Reward = RewardUtils.RegisterRewardsForUser(user, reward);
+                bond.ObtainedRewardLevels.Add(level.Id);
+                JsonDb.Save();
             }
         }
-
         await WriteDataAsync(response);
     }
 }

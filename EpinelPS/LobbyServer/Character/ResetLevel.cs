@@ -16,7 +16,7 @@ public class ResetLevel : LobbyMessage
 
         foreach (CharacterModel item in user.Characters.ToArray())
         {
-            if (item.Csn == req.Csn)
+            if (item.Csn == req.Csn && !user.GetSynchro(item.Csn))
             {
                 if (item.Level == 1)
                 {
@@ -56,9 +56,9 @@ public class ResetLevel : LobbyMessage
                     Grade = item.Grade,
                     Tid = item.Tid
                 };
-                List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
+                List<CharacterModel> highestLevelCharacters = user.SynchroStandards();
 
-                response.SynchroLv = highestLevelCharacters.Last().Level;
+                response.SynchroLv = user.GetSynchroLevel();
 
                 foreach (CharacterModel? c in highestLevelCharacters)
                 {

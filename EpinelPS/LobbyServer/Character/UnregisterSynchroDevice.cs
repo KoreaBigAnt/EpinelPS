@@ -15,7 +15,7 @@ public class UnregisterSynchroDevice : LobbyMessage
 
         foreach (SynchroSlot item in user.SynchroSlots)
         {
-            if (item.Slot == req.Slot)
+            if (item.Slot == req.Slot && !(user.SynchroDeviceUpgraded && item.Slot <= 5))
             {
                 if (item.CharacterSerialNumber == 0)
                 {
@@ -41,7 +41,7 @@ public class UnregisterSynchroDevice : LobbyMessage
                     response.Slot = new NetSynchroSlot() { AvailableRegisterAt = item.AvailableAt, Csn = item.CharacterSerialNumber, Slot = item.Slot };
 
                     response.IsSynchro = false;
-                    List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
+                    List<CharacterModel> highestLevelCharacters = user.SynchroStandards();
 
 
                     foreach (CharacterModel? item2 in highestLevelCharacters)

@@ -46,7 +46,7 @@ public static class SimRoomHelper
         }
 
         var events = user.ResetableData.SimRoomData.Events;
-        if (events.Count > 1)
+        if (events.Count > 0)
         {
             return [.. events.Select(MToNet)];
         }
@@ -159,8 +159,6 @@ public static class SimRoomHelper
             }
         }
         user.AddTrigger(Trigger.SimulationRoomStart, value: 1);
-        user.AddTrigger(Trigger.SimulationRoomClearCount1Only, value: 1);
-        user.AddTrigger(Trigger.SimulationRoomClearWithoutCondition, value: 1);
         user.ResetableData.SimRoomData.Events = events;
         JsonDb.Save();
         return netSimRooms;
@@ -179,6 +177,11 @@ public static class SimRoomHelper
         if (simRoomEventIndex > -1)
         {
             var simRoomEvent = events[simRoomEventIndex];
+            if (simRoomEvent.Battle.Progress == (int)SimRoomBattleEventProgress.RewardReceived) return [];
+            if (simRoomEvent.Battle.Progress == (int)SimRoomBattleEventProgress.RewardWaiting)
+                return [.. simRoomEvent.Battle.BuffOptions];
+            UpdateUserSimRoomEvent(user, simRoomEventIndex, events,
+                battleProgress: (int)SimRoomBattleEventProgress.RewardWaiting);
             if (GameData.Instance.SimulationRoomBuffPreviewTable.TryGetValue(simRoomEvent.Battle.BuffPreviewId, out var buffPreview))
             {
                 log.Debug($"SimRoomBuffPreview: {JsonConvert.SerializeObject(buffPreview)}");
@@ -501,6 +504,16 @@ public static class SimRoomHelper
         return false;
     }
 
+    public static void RecordClear(User user)
+    {
+        if (!user.ResetableData.ClearedSimulationRoom)
+        {
+            user.AddTrigger(Trigger.SimulationRoomClearCount1Only, 1);
+            user.ResetableData.ClearedSimulationRoom = true;
+        }
+        user.AddTrigger(Trigger.SimulationRoomClearWithoutCondition, 1);
+    }
+
     /// <summary>
     /// Update User SimRoomEvent Events
     /// </summary>
@@ -616,55 +629,29 @@ public static class SimRoomHelper
     /// <returns>NetRewardData</returns>
     public static NetRewardData? SimRoomReceivedReward(User user, int difficultyId, int chapterId)
     {
-        // check if reward is received
-        NetRewardData? reward = null;
-        if (!IsRewardReceived(user, difficultyId, chapterId))
+        var chapters = GameData.Instance.SimulationRoomChapterTable.Values;
+        if (!chapters.Any(x => x.DifficultyId == difficultyId && x.Chapter == chapterId))
+            return null;
+
+        var last = user.ResetableData.SimRoomData.ReceivedRewardChapters
+            .OrderBy(x => x.Difficulty).ThenBy(x => x.Chapter).LastOrDefault();
+        var previous = (last?.Difficulty ?? 0, last?.Chapter ?? 0);
+        var target = (difficultyId, chapterId);
+        if (target.CompareTo(previous) <= 0) return null;
+
+        List<Reward_Data> rewards = [];
+        foreach (var chapter in chapters)
         {
-            // get all chapter records for the current difficulty
-            var chapterRecords = GameData.Instance.SimulationRoomChapterTable.Values
-                .Where(x => x.DifficultyId <= difficultyId);
-
-            if (chapterRecords.Any())
-            {
-                // get last received reward chapter
-                var receivedRewardChapters = user.ResetableData.SimRoomData.ReceivedRewardChapters ?? [];
-                var receivedRewardChapter = receivedRewardChapters
-                    .OrderBy(x => x.Difficulty).ThenBy(x => x.Chapter).LastOrDefault();
-
-                var receivedRewardChapterId = receivedRewardChapter?.Chapter ?? 0;
-                var receivedRewardDifficultyId = receivedRewardChapter?.Difficulty ?? 0;
-
-                reward = new NetRewardData();
-
-                // 
-                bool shouldAddRewardChapter = false;
-                List<Reward_Data> IncrementalRewards = [];
-                foreach (var chapter in chapterRecords)
-                {
-                    bool shouldCalculateReward = chapter.DifficultyId > receivedRewardDifficultyId ||
-                        (chapter.DifficultyId == receivedRewardDifficultyId && chapter.Chapter > receivedRewardChapterId);
-
-                    if (shouldCalculateReward)
-                    {
-                        CalculateIncrementalReward(ref IncrementalRewards, chapter.RewardId);
-                    }
-
-                    if (chapter.Chapter == chapterId && chapter.DifficultyId == difficultyId)
-                    {
-                        shouldAddRewardChapter = true;
-                    }
-                }
-
-                if (shouldAddRewardChapter)
-                {
-                    AddRewardChapter(user, difficultyId, chapterId);
-                }
-                foreach (var item in IncrementalRewards)
-                {
-                    RewardUtils.AddSingleObject(user, ref reward, item.RewardId, item.RewardType, item.RewardValue);
-                }
-            }
+            var key = (chapter.DifficultyId, chapter.Chapter);
+            if (key.CompareTo(previous) > 0 && key.CompareTo(target) <= 0)
+                CalculateIncrementalReward(ref rewards, chapter.RewardId);
         }
+
+        NetRewardData reward = new();
+        foreach (var item in rewards)
+            RewardUtils.AddSingleObject(user, ref reward, item.RewardId, item.RewardType, item.RewardValue);
+
+        AddRewardChapter(user, difficultyId, chapterId);
         return reward;
     }
 
@@ -695,7 +682,7 @@ public static class SimRoomHelper
             .Where(x => currentOptionList.Contains(x.Id)).ToList();
 
         if (currentOptionRecords.Count == 0) return null;
-        var currentOptionLevel = currentOptionRecords.Max(x => x.OptionOverclockLevel);
+        var currentOptionLevel = currentOptionRecords.Sum(x => x.OptionOverclockLevel);
 
         // Update User Latest Option
         if (currentOptionLevel > 0)
@@ -737,17 +724,6 @@ public static class SimRoomHelper
     }
 
     /// <summary>
-    /// Check if reward is received
-    /// </summary>
-    /// <returns>True if reward is received, otherwise false</returns>
-    private static bool IsRewardReceived(User user, int difficultyId, int chapterId)
-    {
-        var isReceived = user.ResetableData.SimRoomData.ReceivedRewardChapters.Any(x => x.Chapter == chapterId && x.Difficulty == difficultyId);
-        log.Debug($"IsRewardReceived (diff: {difficultyId}, chapter: {chapterId}): {isReceived}");
-        return isReceived;
-    }
-
-    /// <summary>
     /// Add reward chapter
     /// </summary>
     private static void AddRewardChapter(User user, int difficulty, int chapter)
@@ -770,14 +746,20 @@ public static class SimRoomHelper
             foreach (var rewardItem in rewardRecord.Rewards.Where(x => x is not null && x.RewardValue > 0))
             {
                 // If reward already exists, increment its value, otherwise add it to the list
-                var rewardIndex = IncrementalRewards.FindIndex(x => x.RewardId == rewardItem.RewardId);
+                var rewardIndex = IncrementalRewards.FindIndex(x => x.RewardType == rewardItem.RewardType && x.RewardId == rewardItem.RewardId);
                 if (rewardIndex > -1)
                 {
                     IncrementalRewards[rewardIndex].RewardValue = IncrementalRewards[rewardIndex].RewardValue + rewardItem.RewardValue;
                 }
                 else
                 {
-                    IncrementalRewards.Add(rewardItem);
+                    // Never mutate the shared static reward table when combining chapters.
+                    IncrementalRewards.Add(new Reward_Data
+                    {
+                        RewardType = rewardItem.RewardType,
+                        RewardId = rewardItem.RewardId,
+                        RewardValue = rewardItem.RewardValue
+                    });
                 }
             }
         }

@@ -39,7 +39,7 @@ public class GetCharacterData : LobbyMessage
             }
         }
 
-        List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
+        List<CharacterModel> highestLevelCharacters = user.SynchroStandards();
 
         foreach (CharacterModel? c in highestLevelCharacters)
         {

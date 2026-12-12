@@ -15,8 +15,16 @@ public class Present : LobbyMessage
         ResCharacterPresent response = new();
 
         NetUserAttractiveData? bondInfo = user.BondInfo.FirstOrDefault(x => x.NameCode == req.NameCode);
-        if (bondInfo == null)
+        if (bondInfo == null || bondInfo.Lv >= user.GetMaxAttractiveLevel(req.NameCode) ||
+            req.Items.Count == 0 || req.Items.Any(x => x.Count <= 0) ||
+            req.Items.GroupBy(x => x.Tid).Any(g =>
+                !GameData.Instance.itemMaterialTable.TryGetValue(g.Key, out var material) ||
+                material.ItemSubType != ItemSubType.AttractiveMaterial ||
+                g.Sum(x => (long)x.Count) > (user.Items.FirstOrDefault(x => x.ItemType == g.Key)?.Count ?? 0)))
         {
+            response.Attractive = bondInfo;
+            response.Items.AddRange(NetUtils.GetUserItems(user));
+            await WriteDataAsync(response);
             return;
         }
 
@@ -34,7 +42,7 @@ public class Present : LobbyMessage
                 {
                     if (materialInfo.MaterialType == MaterialType.Corporation)
                     {
-                        string corporation = materialInfo.NameLocalkey.Split('_')[2];
+                        string corporation = materialInfo.NameLocalkey?.Split('_').ElementAtOrDefault(2) ?? string.Empty;
                         if (corporation.Equals(characterRecord.Corporation.ToString(), StringComparison.OrdinalIgnoreCase))
                         {
                             expGained *= 5;
@@ -42,7 +50,7 @@ public class Present : LobbyMessage
                     }
                     else if (materialInfo.MaterialType == MaterialType.Squad)
                     {
-                        string squad = materialInfo.NameLocalkey.Split('_')[2];
+                        string squad = materialInfo.NameLocalkey?.Split('_').ElementAtOrDefault(2) ?? string.Empty;
                         if (squad.Equals(characterRecord.Squad.ToString(), StringComparison.OrdinalIgnoreCase))
                         {
                             expGained *= 3;
@@ -64,60 +72,11 @@ public class Present : LobbyMessage
             }
         }
 
-        int beforeLv = bondInfo.Lv;
-        int beforeExp = bondInfo.Exp;
-
-        if (bondInfo.Lv < user.GetMaxAttractiveLevel(req.NameCode))
-        {
-            bondInfo.Exp += totalExpGained;
-            UpdateAttractiveLevel(bondInfo);
-        }
-
-        // Outpost events can require a character's attractive level to be maxed
-        if (bondInfo.Lv >= user.GetMaxAttractiveLevel(req.NameCode) &&
-            !GameContext.Triggers.Any(t => t.UserId == user.ID && t.Type == Trigger.CharacterAttractiveLevelMax && t.ConditionId == req.NameCode))
-        {
-            user.AddTrigger(Trigger.CharacterAttractiveLevelMax, bondInfo.Lv, req.NameCode);
-        }
-
         response.Attractive = bondInfo;
-        response.Exp = new NetIncreaseExpData
-        {
-            NameCode = bondInfo.NameCode,
-            BeforeLv = beforeLv,
-            BeforeExp = beforeExp,
-            CurrentLv = bondInfo.Lv,
-            CurrentExp = bondInfo.Exp,
-            GainExp = totalExpGained
-        };
-
+        response.Exp = BondProgress.Increase(user, GameContext, bondInfo, totalExpGained);
+        user.AddTrigger(Trigger.CharacterAttractivePresent, 1);
         response.Items.AddRange(NetUtils.GetUserItems(user));
-
         JsonDb.Save();
-
         await WriteDataAsync(response);
-    }
-
-    private void UpdateAttractiveLevel(NetUserAttractiveData attractiveData)
-    {
-        while (attractiveData.Lv < 40)
-        {
-            AttractiveLevelRecord? levelInfo = GameData.Instance.AttractiveLevelTable.Values.FirstOrDefault(x => x.AttractiveLevel == attractiveData.Lv);
-
-            if (levelInfo == null)
-            {
-                break;
-            }
-
-            if (attractiveData.Exp >= levelInfo.AttractivePoint)
-            {
-                attractiveData.Exp -= levelInfo.AttractivePoint;
-                attractiveData.Lv++;
-            }
-            else
-            {
-                break;
-            }
-        }
     }
 }

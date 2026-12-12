@@ -30,6 +30,8 @@ public class SimpleModeStart : LobbyMessage
         try
         {
             user.ResetableData.SimRoomData.Entered = true;
+            user.ResetableData.SimRoomData.CurrentDifficulty = 5;
+            user.ResetableData.SimRoomData.CurrentChapter = 3;
             var simRoomEvents = SimRoomHelper.GetSimRoomEvents(user, 5, 3); // 5 = difficulty, 3 = stage
             if (simRoomEvents is not null)
             {

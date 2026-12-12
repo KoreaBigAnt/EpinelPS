@@ -431,39 +431,96 @@ public class User
 
     internal bool GetSynchro(long csn)
     {
-        return SynchroSlots.Where(x => x.CharacterSerialNumber == csn).Any();
+        return csn > 0 && SynchroSlots.Any(x => x.CharacterSerialNumber == csn);
     }
+
+    internal void EnsureSynchroSlots()
+    {
+        for (int i = 1; i <= 5; i++)
+            if (!SynchroSlots.Any(x => x.Slot == i))
+                SynchroSlots.Add(new() { Slot = i });
+    }
+
+    internal List<CharacterModel> SynchroStandards()
+    {
+        if (SynchroDeviceUpgraded)
+            return SynchroSlots.Where(x => x.Slot is >= 1 and <= 5).OrderBy(x => x.Slot)
+                .Select(x => GetCharacterBySerialNumber(x.CharacterSerialNumber)).OfType<CharacterModel>().ToList();
+
+        var registered = SynchroSlots.Select(x => x.CharacterSerialNumber).ToHashSet();
+        return Characters.Where(x => !registered.Contains(x.Csn))
+            .OrderByDescending(x => x.Level).Take(5).ToList();
+    }
+
+    internal bool TryRegisterSynchro(int number, long csn)
+    {
+        EnsureSynchroSlots();
+        var slot = SynchroSlots.FirstOrDefault(x => x.Slot == number);
+        if (slot == null || slot.CharacterSerialNumber != 0 || GetCharacterBySerialNumber(csn) == null ||
+            GetSynchro(csn) || (SynchroDeviceUpgraded && number <= 5)) return false;
+        var standards = SynchroStandards();
+        if (!SynchroDeviceUpgraded && (standards.Count < 5 || standards.Any(c => c.Csn == csn)))
+            return false;
+        slot.CharacterSerialNumber = csn;
+        return true;
+    }
+
+    internal bool UpgradeSynchro()
+    {
+        if (SynchroDeviceUpgraded) return false;
+        var standards = SynchroStandards();
+        if (standards.Count != 5 || standards.Any(c => c.Level < 200)) return false;
+
+        // The five locked slots are additional. Keep every existing registration.
+        EnsureSynchroSlots();
+        foreach (var slot in SynchroSlots) slot.Slot += 5;
+        SynchroSlots.InsertRange(0, standards.Select((c, index) =>
+            new SynchroSlot { Slot = index + 1, CharacterSerialNumber = c.Csn }));
+        SynchroDeviceUpgraded = true;
+        SynchroDeviceLevel = Math.Max(200, SynchroDeviceLevel);
+        return true;
+    }
+
     internal int GetCharacterLevel(int csn)
     {
         var c = GetCharacterBySerialNumber(csn) ?? throw new Exception("failed to lookup character");
         return GetCharacterLevel(csn, c.Level);
     }
-    internal int GetCharacterLevel(int csn, int characterLevel)
-    {
-        foreach (var item in SynchroSlots)
-        {
-            if (item.CharacterSerialNumber == csn)
-            {
-                return GetSynchroLevel();
-            }
-        }
-        return characterLevel;
-    }
+
+    internal int GetCharacterLevel(int csn, int characterLevel) =>
+        GetSynchro(csn) ? Math.Max(characterLevel, GetSynchroLevel()) : characterLevel;
+
     internal int GetSynchroLevel()
     {
-        if (SynchroDeviceUpgraded)
-            return SynchroDeviceLevel;
-        var highestLevelCharacters = Characters.OrderByDescending(x => x.Level).Take(5).ToList();
+        if (SynchroDeviceUpgraded) return SynchroDeviceLevel;
+        var standards = SynchroStandards();
+        return standards.Count == 5 ? standards[4].Level : 1;
+    }
 
+    internal int SynchroLimit() => (int)(Characters.Select(c => c.Level).DefaultIfEmpty().Max()
+        + Characters.Count + Characters.Sum(c => Math.Min(c.Grade, 3)) * 1.334);
 
-        if (highestLevelCharacters.Count > 0)
+    internal int RaiseSynchro(int target)
+    {
+        if (!SynchroDeviceUpgraded || target <= SynchroDeviceLevel || target > SynchroLimit()) return 0;
+        var levels = GameData.Instance.GetCharacterLevelUpData();
+        long gold = 0, exp = 0, dust = 0;
+        for (int lv = SynchroDeviceLevel + 1; lv <= target; lv++)
         {
-            return highestLevelCharacters.Last().Level;
+            if (!levels.TryGetValue(lv, out var row)) return 0;
+            gold += row.Gold;
+            exp += row.CharacterExp;
+            dust += row.CharacterExp2;
         }
-        else
-        {
-            return 1;
-        }
+        if (!CanSubtractCurrency(CurrencyType.Gold, gold) ||
+            !CanSubtractCurrency(CurrencyType.CharacterExp, exp) ||
+            !CanSubtractCurrency(CurrencyType.CharacterExp2, dust)) return 0;
+        SubtractCurrency(CurrencyType.Gold, gold);
+        SubtractCurrency(CurrencyType.CharacterExp, exp);
+        SubtractCurrency(CurrencyType.CharacterExp2, dust);
+        int gained = target - SynchroDeviceLevel;
+        SynchroDeviceLevel = target;
+        return gained;
     }
 
     internal int GetMaxAttractiveLevel(int nameCode)
@@ -629,10 +686,13 @@ public class User
             Logging.WriteLine("Resetting weekly user data...", LogType.Warning);
 
             LastWeeklyReset = DateTime.UtcNow;
+            WeeklyResetableData.AnomalousDamage.Clear();
+            WeeklyResetableData.LastAnomalousOrder = 0;
             var currentSeasonData = ResetableData.SimRoomData.CurrentSeasonData;
             currentSeasonData.LatestOption = new();
             ResetableData = new()
             {
+                InterceptionTickets = JsonDb.Instance.MaxInterceptionCount,
                 SimRoomData = new()
                 {
                     // Retain old LegacyBuffs data and currentSeason data
@@ -657,6 +717,7 @@ public class User
             LastReset = DateTime.UtcNow;
             ResetableData = new()
             {
+                InterceptionTickets = JsonDb.Instance.MaxInterceptionCount,
                 SimRoomData = new()
                 {
                     LegacyBuffs = ResetableData.SimRoomData.LegacyBuffs, // Retain old LegacyBuffs data

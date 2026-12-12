@@ -18,21 +18,21 @@ public class ProceedBuffFunction : LobbyMessage
         {
             Result = SimRoomResult.Success
         };
-        if (req.BuffToDelete > 0)
-        {
-            response.DeletedBuff.Add(req.BuffToDelete);
-        }
-
         // Update 
         var location = req.Location;
         // Check
         var events = user.ResetableData.SimRoomData.Events;
-        var simRoomEventIndex = events.FindIndex(x => x.Location.Chapter == location.Chapter && x.Location.Stage == location.Stage && x.Location.Order == location.Order);
+        var simRoomEventIndex = location is null ? -1 : events.FindIndex(x => x.Location.Chapter == location.Chapter && x.Location.Stage == location.Stage && x.Location.Order == location.Order);
         if (simRoomEventIndex < 0)
         {
-            Logging.Warn("Not Fond UserSimRoomEvent");
+            Logging.Warn("Simulation room event not found");
+            response.Result = SimRoomResult.Reset;
             await WriteDataAsync(response);
+            return;
         }
+        if (req.BuffToDelete > 0 && user.ResetableData.SimRoomData.Buffs.Remove(req.BuffToDelete))
+            response.DeletedBuff.Add(req.BuffToDelete);
+
         SimRoomHelper.UpdateUserSimRoomEvent(user, index: simRoomEventIndex, events: events, selectionNumber: req.SelectionNumber, isDone: true);
 
         JsonDb.Save();

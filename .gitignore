@@ -459,3 +459,5 @@ $RECYCLE.BIN/
 !ServerSelector/sodium.dll
 
 EpinelPS/Protos/allmsgs.proto
+# Local runtime data
+gamecommon.json

@@ -5,12 +5,10 @@ public class CheckCounsel : LobbyMessage
 {
     protected override async Task HandleAsync()
     {
-        ReqCounseledBefore req = await ReadData<ReqCounseledBefore>();
-
-        ResCounseledBefore response = new();
-
-        response.IsCounseledBefore = false;
-
-        await WriteDataAsync(response);
+        var req = await ReadData<ReqCounseledBefore>();
+        await WriteDataAsync(new ResCounseledBefore
+        {
+            IsCounseledBefore = GetUser().BondInfo.Any(b => b.CounselDialogCompleteIds.Contains(req.CounselTid))
+        });
     }
 }

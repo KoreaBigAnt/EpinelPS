@@ -70,7 +70,7 @@ public class LobbyController(IUserService UserService, GameContext db) : Control
         // Add squad data if there are characters
         if (user.Characters.Count > 0)
         {
-            List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
+            List<CharacterModel> highestLevelCharacters = user.SynchroStandards();
             response.SynchroLv = user.GetSynchroLevel();
 
             foreach (CharacterModel? item in highestLevelCharacters)

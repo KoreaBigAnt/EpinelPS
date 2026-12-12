@@ -22,16 +22,16 @@ public class SimpleModeSelectBuff : LobbyMessage
 
         if (req.BuffToAdd > 0)
         {
-            if (!buffs.Contains(req.BuffToDelete)) buffs.Add(req.BuffToDelete);
-            if (!legacyBuffs.Contains(req.BuffToDelete)) legacyBuffs.Add(req.BuffToDelete);
+            if (!buffs.Contains(req.BuffToAdd)) buffs.Add(req.BuffToAdd);
+            if (!legacyBuffs.Contains(req.BuffToAdd)) legacyBuffs.Add(req.BuffToAdd);
         }
 
         ResSelectSimRoomSimpleModeBuff response = new()
         {
-            Result = SimRoomResult.Reset,
+            Result = SimRoomResult.Success,
             NextSimpleModeBuffSelectionInfo = new()
             {
-                RemainingBuffSelectCount = 8 - buffs.Count,
+                RemainingBuffSelectCount = Math.Max(0, 8 - buffs.Count),
                 BuffOptions = { buffs },
             },
         };

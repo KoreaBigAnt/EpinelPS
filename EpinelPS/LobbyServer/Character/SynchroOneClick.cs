@@ -19,9 +19,9 @@ public class SynchroOneClick : LobbyMessage
         foreach (NetSynchroCharacter sc in req.Chars)
         {
             CharacterModel? character = user.Characters.FirstOrDefault(c => c.Csn == sc.Csn);
-            if (character == null) continue;
+            if (character == null || user.GetSynchro(sc.Csn)) continue;
 
-            int targetLv = sc.Lv;
+            int targetLv = Math.Min(200, sc.Lv);
             if (targetLv > maxLv) targetLv = maxLv;
             if (targetLv <= character.Level) continue;
 
@@ -66,13 +66,13 @@ public class SynchroOneClick : LobbyMessage
         }
 
         response.SynchroLv = user.GetSynchroLevel();
-        foreach (CharacterModel c in user.Characters.OrderByDescending(x => x.Level).Take(5))
+        foreach (CharacterModel c in user.SynchroStandards())
             response.SynchroCharacters.Add(c.Csn);
 
         foreach (KeyValuePair<CurrencyType, long> currency in user.Currency)
             response.Currencies.Add(new NetUserCurrencyData() { Type = (int)currency.Key, Value = currency.Value });
 
-        user.AddTrigger(Trigger.CharacterLevelUpCount, response.Characters.Count);
+        if (response.Characters.Count > 0) user.AddTrigger(Trigger.CharacterLevelUpCount, response.Characters.Count);
         JsonDb.Save();
         await WriteDataAsync(response);
     }

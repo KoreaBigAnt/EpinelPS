@@ -9,6 +9,7 @@ public class SynchroAddSlot : LobbyMessage
     {
         ReqSynchroAddSlot req = await ReadData<ReqSynchroAddSlot>();
         User user = GetUser();
+        user.EnsureSynchroSlots();
         ResSynchroAddSlot response = new();
 
         SynchroSlot? slot = user.SynchroSlots.FirstOrDefault(x => x.Slot == req.Slot);

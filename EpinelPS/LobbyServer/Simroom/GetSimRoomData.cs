@@ -82,8 +82,7 @@ public class GetSimRoomData : LobbyMessage
             response.RemainingHps.AddRange(GetCharacterHp(user));
 
             // Buffs = Buffs + LegacyBuffs
-            response.Buffs.AddRange(buffs);
-            response.Buffs.AddRange(legacyBuffs);
+            response.Buffs.AddRange(buffs.Union(legacyBuffs));
 
             // response.NextSimpleModeBuffSelectionInfo = new()
             // {

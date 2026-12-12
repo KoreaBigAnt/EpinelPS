@@ -12,12 +12,13 @@ public class SynchroAddSlotByItem : LobbyMessage
         ReqSynchroAddSlot req = await ReadData<ReqSynchroAddSlot>();
 
         User user = GetUser();
+        user.EnsureSynchroSlots();
         ResSynchroAddSlot response = new();
 
         NetSynchroSlot newSlot = new()
         {
             Csn = 0,
-            Slot = user.SynchroSlots.Last().Slot + 1, // any upper bound?
+            Slot = user.SynchroSlots.Max(x => x.Slot) + 1, // any upper bound?
             AvailableRegisterAt = 0
         };
 

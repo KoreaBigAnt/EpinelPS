@@ -11,26 +11,15 @@ public class SynchroRegisterOneClick : LobbyMessage
         User user = GetUser();
         ResSynchroRegisterOneClick response = new();
 
-        foreach (NetOneClickSlot oneClickSlot in req.Slots)
-        {
-            foreach (SynchroSlot slot in user.SynchroSlots)
-            {
-                if (slot.Slot == oneClickSlot.Slot)
-                {
-                    if (slot.CharacterSerialNumber == 0)
-                    {
-                        slot.CharacterSerialNumber = oneClickSlot.Csn;
-                    }
-                    break;
-                }
-            }
-        }
+        user.EnsureSynchroSlots();
+        foreach (var requested in req.Slots)
+            user.TryRegisterSynchro(requested.Slot, requested.Csn);
 
         JsonDb.Save();
 
         foreach (SynchroSlot slot in user.SynchroSlots)
         {
-            response.Slots.Add(new NetSynchroSlot() { Slot = slot.Slot, AvailableRegisterAt = 1, Csn = slot.CharacterSerialNumber });
+            response.Slots.Add(new NetSynchroSlot() { Slot = slot.Slot, AvailableRegisterAt = slot.AvailableAt, Csn = slot.CharacterSerialNumber });
         }
 
         foreach (SynchroSlot slot in user.SynchroSlots)
@@ -43,7 +32,7 @@ public class SynchroRegisterOneClick : LobbyMessage
                 Csn = character.Csn,
                 CostumeId = character.CostumeId,
                 Grade = character.Grade,
-                Lv = user.GetSynchroLevel(),
+                Lv = user.GetCharacterLevel(character.Csn),
                 Skill1Lv = character.Skill1Lvl,
                 Skill2Lv = character.Skill2Lvl,
                 Tid = character.Tid,
@@ -51,7 +40,7 @@ public class SynchroRegisterOneClick : LobbyMessage
             });
         }
 
-        response.IsSynchro = true;
+        response.IsSynchro = response.Characters.Count > 0;
 
         await WriteDataAsync(response);
     }

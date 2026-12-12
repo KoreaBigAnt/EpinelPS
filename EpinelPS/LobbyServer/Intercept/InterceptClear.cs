@@ -9,34 +9,21 @@ public class ClearInterceptData : LobbyMessage
     protected override async Task HandleAsync()
     {
         ReqClearIntercept req = await ReadData<ReqClearIntercept>();
-        User user = GetUser();
-
-        if (user.ResetableData.InterceptionTickets == 0)
+        var user = GetUser();
+        ResClearIntercept response;
+        lock (user)
         {
-            Logging.WriteLine("Attempted to clear interception when 0 tickets remain", LogType.WarningAntiCheat);
-
-        }
-
-        InterceptionClearResult sRes = InterceptionHelper.Clear(user, req.Intercept, req.InterceptId, req.Damage);
-
-        user.ResetableData.InterceptionTickets--;
-        ResClearIntercept response = new()
-        {
-            Intercept = req.Intercept,
-            InterceptId = req.InterceptId,
-            TicketCount = user.ResetableData.InterceptionTickets,
-            MaxTicketCount = JsonDb.Instance.MaxInterceptionCount,
-            Reward = new NetInterceptSingleBattleReward
+            var reward = InterceptionHelper.Clear(user, req.Intercept, req.InterceptId, req.Damage);
+            response = new()
             {
-                Reward = sRes.NormalReward,
-                BonusReward = sRes.BonusReward
-            }
-        };
-
-        user.AddTrigger(Data.Trigger.InterceptClear, 1);
-
-        JsonDb.Save();
-
+                Intercept = req.Intercept,
+                InterceptId = req.InterceptId,
+                TicketCount = Math.Max(0, user.ResetableData.InterceptionTickets),
+                MaxTicketCount = JsonDb.Instance.MaxInterceptionCount,
+                Reward = reward
+            };
+            if (reward != null) JsonDb.Save();
+        }
         await WriteDataAsync(response);
     }
 }

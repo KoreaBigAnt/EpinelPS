@@ -27,7 +27,11 @@ public class SimpleModeSkipAll : LobbyMessage
             user.ResetableData.SimRoomData.CurrentDifficulty = 5;
             user.ResetableData.SimRoomData.CurrentChapter = 3;
             var reward = SimRoomHelper.SimRoomReceivedReward(user, 5, 3); // 5 = difficulty, 3 = stage
-            if (reward is not null) response.Reward = reward;
+            if (reward is not null)
+            {
+                response.Reward = reward;
+                SimRoomHelper.RecordClear(user);
+            }
         }
         catch (Exception ex)
         {

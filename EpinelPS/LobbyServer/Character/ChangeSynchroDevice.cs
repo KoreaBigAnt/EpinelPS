@@ -12,32 +12,20 @@ public class ChangeSynchroDevice : LobbyMessage
 
         ResSynchroChange response = new();
 
-        List<CharacterModel> highestLevelCharacters = [.. user.Characters.OrderByDescending(x => x.Level).Take(5)];
-
-        int slot = 1;
-        foreach (CharacterModel? item in highestLevelCharacters)
+        if (user.UpgradeSynchro() || user.SynchroDeviceUpgraded)
         {
-            if (item.Level != 200)
-            {
-                throw new Exception("expected level to be 200");
-            }
-
-            response.Characters.Add(new NetUserCharacterData() { Default = new() { Csn = item.Csn, Skill1Lv = item.Skill1Lvl, Skill2Lv = item.Skill2Lvl, CostumeId = item.CostumeId, Lv = item.Level, Grade = item.Grade, Tid = item.Tid, UltiSkillLv = item.UltimateLevel }, IsSynchro = user.GetSynchro(item.Csn) });
-
-
-
-            foreach (SynchroSlot s in user.SynchroSlots)
-            {
-                if (s.Slot == slot)
+            foreach (var item in user.SynchroStandards())
+                response.Characters.Add(new NetUserCharacterData
                 {
-                    s.CharacterSerialNumber = item.Csn;
-                    break;
-                }
-            }
-            slot++;
+                    Default = new()
+                    {
+                        Csn = item.Csn, Tid = item.Tid, Lv = user.GetCharacterLevel(item.Csn),
+                        Skill1Lv = item.Skill1Lvl, Skill2Lv = item.Skill2Lvl,
+                        UltiSkillLv = item.UltimateLevel, Grade = item.Grade, CostumeId = item.CostumeId
+                    },
+                    IsSynchro = true
+                });
         }
-
-        user.SynchroDeviceUpgraded = true;
 
         foreach (SynchroSlot item in user.SynchroSlots)
         {

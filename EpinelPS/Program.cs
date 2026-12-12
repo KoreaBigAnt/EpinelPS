@@ -75,7 +75,7 @@ internal class Program
 
             builder.WebHost.ConfigureKestrel(serverOptions =>
             {
-                serverOptions.Listen(IPAddress.Any, 443,
+                serverOptions.Listen(args.Contains("--local-control") ? IPAddress.Loopback : IPAddress.Any, 443,
                     listenOptions =>
                     {
                         listenOptions.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
@@ -243,6 +243,17 @@ internal class Program
                 return $"EpinelPS v{Assembly.GetExecutingAssembly().GetName().Version} - https://github.com/EpinelPS/EpinelPS/";
             });
 
+            if (OperatingSystem.IsWindows() && args.Contains("--local-control"))
+            {
+                using var stop = new EventWaitHandle(false, EventResetMode.AutoReset,
+                    @"Local\EpinelPS-LocalContent-Stop", out bool created);
+                if (!created) return;
+                var registration = ThreadPool.RegisterWaitForSingleObject(stop,
+                    (_, _) => app.Lifetime.StopApplication(), null, Timeout.Infinite, true);
+                try { app.Run(); }
+                finally { registration.Unregister(null); }
+                return;
+            }
             new Thread(Commands.Services.CliLoop.Start).Start();
             app.Run();
         }
