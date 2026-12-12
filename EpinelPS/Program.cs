@@ -249,7 +249,22 @@ internal class Program
                 var registration = ThreadPool.RegisterWaitForSingleObject(stop,
                     (_, _) => app.Lifetime.StopApplication(), null, Timeout.Infinite, true);
                 try { app.Run(); }
-                finally { registration.Unregister(null); }
+                finally
+                {
+                    registration.Unregister(null);
+                    // Only clean up the explicitly designated local leaf, never a shared CA.
+                    if (localCertificate != null && args.Contains("--session-tls") &&
+                        localCertificate.Subject == "CN=EpinelPS local game server" &&
+                        localCertificate.Extensions.OfType<X509BasicConstraintsExtension>().Any(x => !x.CertificateAuthority))
+                    {
+                        using var roots = new X509Store(StoreName.Root, StoreLocation.CurrentUser);
+                        roots.Open(OpenFlags.ReadWrite);
+                        foreach (var cert in roots.Certificates.Find(X509FindType.FindByThumbprint, localCertificate.Thumbprint, false))
+                        {
+                            if (cert.RawData.SequenceEqual(localCertificate.RawData)) roots.Remove(cert);
+                        }
+                    }
+                }
                 return;
             }
             new Thread(Commands.Services.CliLoop.Start).Start();
