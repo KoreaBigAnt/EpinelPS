@@ -1,4 +1,4 @@
-using EpinelPS.Data;
+﻿using EpinelPS.Data;
 using EpinelPS.Database;
 using EpinelPS.Interfaces;
 using EpinelPS.LobbyServer;
@@ -8,7 +8,6 @@ using EpinelPS.Utils;
 using EpinelPS.LobbyServer.Stage;
 using log4net.Config;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Net;
@@ -65,13 +64,11 @@ internal class Program
             Logging.WriteLine("Starting ASP.NET core on ports 80 and 443");
             WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
-            // Configure HTTPS
-            HttpsConnectionAdapterOptions httpsConnectionAdapterOptions = new()
-            {
-                SslProtocols = System.Security.Authentication.SslProtocols.Tls12,
-                ClientCertificateMode = ClientCertificateMode.AllowCertificate,
-                ServerCertificate = new X509Certificate2(File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "site.pfx")))
-            };
+            // A local installation can keep its TLS key in the current user's personal store.
+            var localMode = args.Contains("--local-control");
+            var localCertPath = Path.Combine(AppContext.BaseDirectory, "local-server.cer");
+            using var localCertificate = localMode && OperatingSystem.IsWindows() && File.Exists(localCertPath)
+                ? LoadLocalCertificate(localCertPath) : null;
 
             builder.WebHost.ConfigureKestrel(serverOptions =>
             {
@@ -79,7 +76,8 @@ internal class Program
                     listenOptions =>
                     {
                         listenOptions.Protocols = HttpProtocols.Http1AndHttp2AndHttp3;
-                        listenOptions.UseHttps(AppDomain.CurrentDomain.BaseDirectory + @"site.pfx", "");
+                        if (localCertificate != null) listenOptions.UseHttps(localCertificate);
+                        else listenOptions.UseHttps(Path.Combine(AppContext.BaseDirectory, "site.pfx"), "");
                     });
                 serverOptions.Listen(IPAddress.Loopback, 80,
                listenOptions =>
@@ -264,6 +262,18 @@ internal class Program
             Console.WriteLine("Press any key to exit");
             Console.ReadKey();
         }
+    }
+
+    private static X509Certificate2 LoadLocalCertificate(string path)
+    {
+        using var expected = X509CertificateLoader.LoadCertificateFromFile(path);
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadOnly);
+        var match = store.Certificates.Find(X509FindType.FindByThumbprint, expected.Thumbprint, false)
+            .OfType<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey && c.RawData.SequenceEqual(expected.RawData));
+        if (match == null || match.NotBefore > DateTime.Now || match.NotAfter <= DateTime.Now)
+            throw new InvalidOperationException("Local server certificate missing or expired.");
+        return match;
     }
 
     private static void CreateDbIfNotExists(IHost host)
